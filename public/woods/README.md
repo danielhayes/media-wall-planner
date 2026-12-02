@@ -5,6 +5,7 @@ for that wood everywhere it is used (consoles, facades, speakers). Name the file
 the wood id, as `.jpg`, `.jpeg`, or `.png`:
 
 - natural-walnut
+- natural-walnut-sp
 - chocolate-walnut
 - charcoal-ash
 - toasted-walnut

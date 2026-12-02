@@ -42,8 +42,9 @@ produces a static site in `dist/`.
   Slats are either painted or veneered in a wood from the shared registry, and the edge
   banding independently is painted or veneered in its own wood, so a solid panel can
   carry a wood frame.
-- **Woods** are one central registry (American Walnut, Natural Walnut, Chocolate Stained
-  Walnut, Toasted Oak, Washed Oak, Black Ash, Charcoal Stained Ash, American Auburn).
+- **Woods** are one central registry (American Walnut, Natural Walnut, Natural Walnut SP,
+  Chocolate Stained Walnut, Toasted Oak, Washed Oak, Black Ash, Charcoal Stained Ash,
+  American Auburn).
   Any wood is selectable wherever a wood is offered: consoles, speakers, and panels.
   Adding one entry to the registry makes it available everywhere. Mirroring a diagonal panel flips its direction, so two
   mirrored panels form a chevron. A TV that overlaps a panel automatically sits in
@@ -61,9 +62,22 @@ produces a static site in `dist/`.
   finishes veneer the whole body, and the top matches unless given its own color. An
   optional recessed black plinth is counted within the console height; set it to 0 and
   add a console base for a sideboard.
+- **Sheen**: speakers, consoles, panels, subwoofers, and racks can be satin or high gloss.
+  Gloss is a clearcoat lacquer over whatever finish is chosen, lit by a procedural studio
+  environment so highlights sweep across the surface as you orbit. Speaker finish presets
+  include Piano Black, Piano White, Piano Dark Walnut, and Piano Medium Walnut.
+- **Speaker stands**: a bottom plate, shaft, and top plate, each sized independently, in
+  any color with satin or gloss sheen. A speaker centered over a stand sits on its top
+  plate whatever its size, releasing either one centers them, and moving the stand
+  carries the speaker. A floor speaker's inspector has an Add stand button that creates
+  one sized to it. Toe-in turns stands along with their speakers.
+- **On-wall speakers**: a speaker's Placement is floor/furniture or on-wall. On-wall
+  speakers mount flush to the wall (in front of any panel behind them), drag freely in
+  both directions, and are left alone by toe-in. Small and Large on-wall presets are in
+  the speaker list.
 - **Speakers**: cabinets with an optional wood veneer (American Auburn, American
   Walnut, or Black Ash, with procedurally generated grain), a recessed fabric grill
-  with its own color and border width, and an optional recessed black plinth.
+  with its own color, border width, and coverage (how far down from the top it reaches), and an optional recessed black plinth.
 - **Console base**: a sled-style metal base (front and back top rails, a closed loop at
   each end). Width, height, depth, color, and the frame member thickness and depth are
   editable. Anything centered over a base rests on it regardless of size. Releasing a
@@ -117,6 +131,7 @@ zustand for state with local-storage persistence. There is no backend.
 - `src/components/ObjectMesh.tsx` a draggable object with labels and gap readouts
 - `src/components/PanelMesh.tsx` wall panel rendering: background, banding, slats
 - `src/components/BaseMesh.tsx` console base rendering
+- `src/components/StandMesh.tsx` speaker stand rendering
 - `src/components/ConsoleMesh.tsx` media console rendering: carcass, top, doors, slats
 - `src/components/SpeakerMesh.tsx` speaker rendering: veneer, grill, plinth
 - `src/lib/snapPoints.ts` tape measure snap targets

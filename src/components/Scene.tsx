@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { Grid, Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
+import { Environment, Grid, Lightformer, Line, OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import * as THREE from 'three'
 import { useProject, useStore } from '../lib/store'
@@ -56,8 +56,21 @@ export function Scene() {
         }
       />
       <CameraRig project={project} />
+      <DebugHook />
 
-      <hemisphereLight intensity={0.55} color="#ffffff" groundColor="#3b3f48" />
+      <hemisphereLight intensity={0.45} color="#ffffff" groundColor="#3b3f48" />
+      {/* A soft studio environment so glossy finishes have something to reflect. Kept faint
+          overall; gloss materials turn it up with a high envMapIntensity. */}
+      <Environment resolution={256} environmentIntensity={0.2}>
+        <mesh scale={100}>
+          <sphereGeometry args={[1, 32, 16]} />
+          <meshBasicMaterial color="#2b2f38" side={THREE.BackSide} />
+        </mesh>
+        <Lightformer intensity={5} position={[0, 20, 0]} rotation-x={Math.PI / 2} scale={[40, 40, 1]} />
+        <Lightformer intensity={3} position={[-30, 8, 10]} rotation-y={Math.PI / 2} scale={[30, 12, 1]} />
+        <Lightformer intensity={3} position={[30, 8, 10]} rotation-y={-Math.PI / 2} scale={[30, 12, 1]} />
+        <Lightformer intensity={2} position={[0, 6, 40]} scale={[50, 14, 1]} />
+      </Environment>
       <directionalLight
         position={[cx - 80, wall.height + 120, floorDepth + 120]}
         intensity={1.4}
@@ -219,7 +232,7 @@ function Floor({ project, width }: { project: Project; width: number }) {
     }
     return { map: null as THREE.Texture | null, key: 'color' }
   }, [design.finish, design.direction, design.imageSize, design.imageData, preset, plankWidth, image, width, floorDepth])
-  useEffect(() => () => map?.dispose(), [map])
+  // The floor map is a clone of a cached texture; see the note in SpeakerMesh about not disposing clones.
 
   return (
     <mesh position={[wall.width / 2, -0.05, floorDepth / 2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -257,6 +270,16 @@ function Guides({ project }: { project: Project }) {
       })}
     </group>
   )
+}
+
+/** Dev only: expose the three.js scene and renderer for inspection from the console. */
+function DebugHook() {
+  const scene = useThree((s) => s.scene)
+  const gl = useThree((s) => s.gl)
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __three?: unknown }).__three = { scene, gl }
+  }, [scene, gl])
+  return null
 }
 
 function CameraRig({ project }: { project: Project }) {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useProject, useStore } from '../lib/store'
+import { isFloorItem } from '../lib/types'
 
 export function Toolbar() {
   const project = useProject()
@@ -20,7 +21,7 @@ export function Toolbar() {
     applyToeIn(parseFloat(toe) || 0)
     setToeDraft(null)
   }
-  const speakers = project?.items.filter((i) => i.type === 'speaker').length ?? 0
+  const speakers = project?.items.filter((i) => i.type === 'speaker' && isFloorItem(i)).length ?? 0
 
   return (
     <div className="toolbar">

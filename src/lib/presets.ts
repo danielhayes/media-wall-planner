@@ -1,12 +1,20 @@
-import type { ConsoleDesign, ItemType } from './types'
+import type { ConsoleDesign, ItemType, Sheen, SpeakerDesign } from './types'
 
 export interface Preset {
   label: string
-  width: number
-  height: number
-  depth: number
+  /** Size presets set dimensions; finish presets leave them out and only change the look */
+  width?: number
+  height?: number
+  depth?: number
   /** Console presets can also set doors, facade, wood, and plinth */
   console?: Partial<ConsoleDesign>
+  speaker?: Partial<SpeakerDesign>
+  color?: string
+  sheen?: Sheen
+}
+
+export function isSizePreset(p: Preset): p is Preset & { width: number; height: number; depth: number } {
+  return p.width !== undefined && p.height !== undefined && p.depth !== undefined
 }
 
 /** Approximate typical dimensions (W x H x D, inches). Edit after picking. */
@@ -39,6 +47,12 @@ export const PRESETS: Record<ItemType, Preset[]> = {
     { label: 'BDI Elements 4-door · Tune', width: 82.5, height: 24, depth: 20, console: { doors: 4, finish: 'tune', wood: 'washed-oak', plinth: 2.5, topColor: null } },
     { label: 'BDI Corridor 4-door · slats', width: 79.5, height: 21, depth: 20, console: { doors: 4, finish: 'slats-horizontal', wood: 'natural-walnut', plinth: 0, topColor: '#111111' } },
   ],
+  stand: [
+    { label: '24" stand', width: 10, height: 24, depth: 12 },
+    { label: '20" stand', width: 10, height: 20, depth: 12 },
+    { label: '28" stand', width: 10, height: 28, depth: 12 },
+    { label: '32" stand', width: 11, height: 32, depth: 13 },
+  ],
   base: [
     { label: '60" base', width: 60, height: 4.75, depth: 20 },
     { label: '48" base', width: 48, height: 4.75, depth: 20 },
@@ -52,13 +66,19 @@ export const PRESETS: Record<ItemType, Preset[]> = {
     { label: '42U rack', width: 23.6, height: 78.7, depth: 39.4 },
   ],
   speaker: [
-    { label: 'Small bookshelf', width: 7, height: 12, depth: 10 },
-    { label: 'Large bookshelf', width: 8.5, height: 15, depth: 12 },
-    { label: 'Slim tower', width: 8, height: 40, depth: 12 },
-    { label: 'Large tower', width: 11, height: 45, depth: 16 },
-    { label: 'Heritage floorstander', width: 25.3, height: 38.1, depth: 15.5 },
+    { label: 'Small bookshelf', width: 7, height: 12, depth: 10, speaker: { mount: 'floor' } },
+    { label: 'Large bookshelf', width: 8.5, height: 15, depth: 12, speaker: { mount: 'floor' } },
+    { label: 'Slim tower', width: 8, height: 40, depth: 12, speaker: { mount: 'floor' } },
+    { label: 'Large tower', width: 11, height: 45, depth: 16, speaker: { mount: 'floor' } },
+    { label: 'Heritage floorstander', width: 25.3, height: 38.1, depth: 15.5, speaker: { mount: 'floor' } },
     { label: 'Center channel', width: 24, height: 8, depth: 12 },
     { label: 'Soundbar', width: 45, height: 2.5, depth: 4.5 },
+    { label: 'Small on-wall', width: 9, height: 14, depth: 4, speaker: { mount: 'wall' } },
+    { label: 'Large on-wall', width: 13, height: 28, depth: 5, speaker: { mount: 'wall' } },
+    { label: 'Piano Black', color: '#0a0a0a', sheen: 'gloss', speaker: { finish: 'plain' } },
+    { label: 'Piano White', color: '#f1efe9', sheen: 'gloss', speaker: { finish: 'plain' } },
+    { label: 'Piano Dark Walnut', sheen: 'gloss', speaker: { finish: 'wood', wood: 'chocolate-walnut' } },
+    { label: 'Piano Medium Walnut', sheen: 'gloss', speaker: { finish: 'wood', wood: 'american-walnut' } },
   ],
   doorway: [
     { label: '36" × 80" door', width: 36, height: 80, depth: 4.5 },
@@ -79,5 +99,15 @@ export const PRESETS: Record<ItemType, Preset[]> = {
 
 /** Just the size of a preset, for spreading into an item */
 export function presetDims(p: Preset) {
-  return { width: p.width, height: p.height, depth: p.depth }
+  return { width: p.width ?? 12, height: p.height ?? 12, depth: p.depth ?? 12 }
+}
+
+/** The look a preset carries (finish, color, sheen), without its dimensions */
+export function presetLook(p: Preset) {
+  return {
+    ...(p.console ? { console: p.console } : {}),
+    ...(p.speaker ? { speaker: p.speaker } : {}),
+    ...(p.color ? { color: p.color } : {}),
+    ...(p.sheen ? { sheen: p.sheen } : {}),
+  }
 }

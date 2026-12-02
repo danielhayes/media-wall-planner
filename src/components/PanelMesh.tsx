@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { Edges } from '@react-three/drei'
 import type { Item } from '../lib/types'
-import { panelDesign, woodEntry } from '../lib/types'
+import { itemSheen, panelDesign, woodEntry } from '../lib/types'
+import { sheenProps } from '../lib/materials'
 import { buildSlatGeometry } from '../lib/panel'
 import { WOOD_TILE, tiled, woodTexture } from '../lib/textures'
 import { useStore } from '../lib/store'
@@ -28,6 +29,8 @@ export function PanelMesh({ item, selected }: { item: Item; selected: boolean })
   const bandWoody = edge > 0 && d.edgeFinish === 'wood'
   const bandEntry = woodEntry(d.edgeWood)
   const tv = useStore((s) => s.textureVersion)
+  const sheen = itemSheen(item)
+  const S = (r: number) => sheenProps(sheen, r)
 
   const slats = useMemo(
     () => (slatted && relief > 0 ? buildSlatGeometry(iw, ih, d, relief) : null),
@@ -45,7 +48,9 @@ export function PanelMesh({ item, selected }: { item: Item; selected: boolean })
       d.pattern === 'horizontal' ? Math.PI / 2 : d.pattern === 'vertical' ? 0 : d.slatDirection === 'up-right' ? -Math.PI / 4 : Math.PI / 4
     return t
   }, [woody, entry, d.pattern, d.slatDirection, tv])
-  useEffect(() => () => slatMap?.dispose(), [slatMap])
+  // Tiled textures are clones sharing a cached base image; they are deliberately not disposed.
+  // Disposing one clone while another is in use can leave the survivor pointing at a deleted
+  // GPU texture (it then renders white), and the base images are cached for the page's lifetime anyway.
 
   // Banding veneer: maps sized to each frame piece and to the panel edges.
   const maps = useMemo(() => {
@@ -59,25 +64,19 @@ export function PanelMesh({ item, selected }: { item: Item; selected: boolean })
     const side = tiled(base, depth, h, WOOD_TILE.w, WOOD_TILE.h)
     return { across, along, side }
   }, [bandWoody, bandEntry, w, ih, h, edge, depth, tv])
-  useEffect(
-    () => () => {
-      if (maps) Object.values(maps).forEach((t) => t.dispose())
-    },
-    [maps],
-  )
 
   const sideColor = edge > 0 ? d.edgeColor : item.color
   const sideMat = (i: number) =>
     maps ? (
-      <meshStandardMaterial key={`v${i}`} attach={`material-${i}`} map={maps.side} color="#ffffff" roughness={0.55} />
+      <meshPhysicalMaterial key={`v${i}-${sheen}`} attach={`material-${i}`} map={maps.side} color="#ffffff" {...S(0.55)} />
     ) : (
-      <meshStandardMaterial key={`c${i}`} attach={`material-${i}`} color={sideColor} roughness={0.8} />
+      <meshPhysicalMaterial key={`c${i}-${sheen}`} attach={`material-${i}`} color={sideColor} {...S(0.8)} />
     )
   const bandMat = (map: 'across' | 'along') =>
     maps ? (
-      <meshStandardMaterial key={`band-${bandEntry.wood}`} map={maps[map]} color="#ffffff" roughness={0.55} />
+      <meshPhysicalMaterial key={`band-${bandEntry.wood}-${sheen}`} map={maps[map]} color="#ffffff" {...S(0.55)} />
     ) : (
-      <meshStandardMaterial key="band-color" color={d.edgeColor} roughness={0.7} />
+      <meshPhysicalMaterial key={`band-color-${sheen}`} color={d.edgeColor} {...S(0.7)} />
     )
 
   return (
@@ -89,7 +88,7 @@ export function PanelMesh({ item, selected }: { item: Item; selected: boolean })
         {sideMat(1)}
         {sideMat(2)}
         {sideMat(3)}
-        <meshStandardMaterial attach="material-4" color={item.color} roughness={0.85} />
+        <meshPhysicalMaterial key={`4-${sheen}`} attach="material-4" color={item.color} {...S(0.85)} />
         {sideMat(5)}
         {selected && <Edges color="#ffffff" lineWidth={1.5} />}
       </mesh>
@@ -118,9 +117,9 @@ export function PanelMesh({ item, selected }: { item: Item; selected: boolean })
       {slats && (
         <mesh geometry={slats} position={[0, 0, depth / 2 - relief]} castShadow receiveShadow>
           {slatMap ? (
-            <meshStandardMaterial key={`slat-${entry.wood}`} map={slatMap} color="#ffffff" roughness={0.6} />
+            <meshPhysicalMaterial key={`slat-${entry.wood}-${sheen}`} map={slatMap} color="#ffffff" {...S(0.6)} />
           ) : (
-            <meshStandardMaterial key="slat-color" color={d.slatColor} roughness={0.7} />
+            <meshPhysicalMaterial key={`slat-color-${sheen}`} color={d.slatColor} {...S(0.7)} />
           )}
         </mesh>
       )}

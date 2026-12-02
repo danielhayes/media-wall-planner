@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { FloorDesign, Guide, Item, ItemType, Measurement, Project, SnapSettings, Wall } from './types'
-import { DEFAULT_BASE, DEFAULT_CONSOLE, DEFAULT_DOORWAY, DEFAULT_PANEL, DEFAULT_SPEAKER, floorDesign, isFloorItem, typeInfo } from './types'
+import { DEFAULT_BASE, DEFAULT_CONSOLE, DEFAULT_DOORWAY, DEFAULT_PANEL, DEFAULT_SPEAKER, DEFAULT_STAND, floorDesign, isFloorItem, isPlatform, typeInfo } from './types'
 import { findSupport, footprintArea, restingOn, settle } from './geometry'
-import { PRESETS, presetDims } from './presets'
+import { PRESETS, isSizePreset, presetDims } from './presets'
 
 export type ViewName = 'top' | 'front' | 'iso'
 export type Projection = 'perspective' | 'orthographic'
@@ -33,7 +33,7 @@ export function defaultWall(): Wall {
 }
 
 export function newItem(type: ItemType, overrides: Partial<Item> = {}): Item {
-  const preset = PRESETS[type][0]
+  const preset = presetDims(PRESETS[type].find(isSizePreset) ?? PRESETS[type][0])
   return {
     id: uid(),
     type,
@@ -49,11 +49,25 @@ export function newItem(type: ItemType, overrides: Partial<Item> = {}): Item {
     mountGap: type === 'panel' || type === 'doorway' ? 0 : 2,
     ...(type === 'panel' ? { panel: { ...DEFAULT_PANEL } } : {}),
     ...(type === 'base' ? { base: { ...DEFAULT_BASE } } : {}),
+    ...(type === 'stand' ? { stand: { ...DEFAULT_STAND } } : {}),
     ...(type === 'console' ? { console: { ...DEFAULT_CONSOLE } } : {}),
     ...(type === 'speaker' ? { speaker: { ...DEFAULT_SPEAKER } } : {}),
     ...(type === 'doorway' ? { doorway: { ...DEFAULT_DOORWAY } } : {}),
     ...overrides,
   }
+}
+
+/**
+ * The item changes that go with moving a speaker between the floor and the wall. On the
+ * wall it sits flush, square to the wall, with no plinth, at roughly seated ear height
+ * unless it already had an elevation.
+ */
+export function speakerMountPatch(item: Item, mount: 'floor' | 'wall', wall: Wall): Partial<Item> {
+  const design = { ...DEFAULT_SPEAKER, ...item.speaker, mount }
+  if (mount === 'floor') return { speaker: design }
+  const wasWall = item.speaker?.mount === 'wall'
+  const y = wasWall || item.y > 1 ? item.y : Math.max(0, Math.min(wall.height - item.height, 42 - item.height / 2))
+  return { speaker: { ...design, plinthHeight: 0 }, mountGap: wasWall ? item.mountGap : 0, rotation: 0, y }
 }
 
 function sampleProject(): Project {
@@ -144,6 +158,8 @@ interface State {
   removeItem: (id: string) => void
   toggleHidden: (id: string) => void
   duplicateItem: (id: string) => void
+  /** Put a new stand under a floor-standing speaker, sized to it, and seat the speaker on top */
+  addStandFor: (id: string) => void
   mirrorItem: (id: string) => void
   centerItem: (id: string) => void
   applyToeIn: (degrees: number) => void
@@ -236,16 +252,21 @@ export const useStore = create<State>()(
           const p = get().project
           if (!p) return
           const count = p.items.filter((i) => i.type === type).length
-          const { console: presetConsole, label: _label, ...dims } = preset
-          void _label
+          // A finish preset has no size: use the type's first size preset for dimensions.
+          const sizeSource = isSizePreset(preset) ? preset : (PRESETS[type].find(isSizePreset) ?? preset)
+          const dims = presetDims(sizeSource)
           const item = newItem(type, {
             ...dims,
-            ...(presetConsole ? { console: { ...DEFAULT_CONSOLE, ...presetConsole } } : {}),
+            ...(preset.console ? { console: { ...DEFAULT_CONSOLE, ...preset.console } } : {}),
+            ...(preset.speaker ? { speaker: { ...DEFAULT_SPEAKER, ...preset.speaker } } : {}),
+            ...(preset.color ? { color: preset.color } : {}),
+            ...(preset.sheen ? { sheen: preset.sheen } : {}),
             name: count ? `${typeInfo(type).label} ${count + 1}` : typeInfo(type).label,
             x: type === 'doorway' ? Math.min(p.wall.width / 2, dims.width / 2 + 12) : p.wall.width / 2,
-            y: type === 'tv' || type === 'panel' ? Math.max(0, p.wall.height / 2 - preset.height / 2) : 0,
-            z: (p.wall.baseboard.enabled ? p.wall.baseboard.depth : 0) + preset.depth / 2,
+            y: type === 'tv' || type === 'panel' ? Math.max(0, p.wall.height / 2 - dims.height / 2) : 0,
+            z: (p.wall.baseboard.enabled ? p.wall.baseboard.depth : 0) + dims.depth / 2,
           })
+          if (preset.speaker?.mount === 'wall') Object.assign(item, speakerMountPatch({ ...item, speaker: { ...item.speaker!, mount: 'floor' } }, 'wall', p.wall))
           mutate((pr) => ({ items: [...pr.items, item] }))
           set({ selectedId: item.id })
         },
@@ -269,6 +290,31 @@ export const useStore = create<State>()(
           set((s) => (s.selectedId === id ? { selectedId: null } : {}))
         },
         toggleHidden: (id) => mutate((p) => ({ items: p.items.map((i) => (i.id === id ? { ...i, hidden: !i.hidden } : i)) })),
+        addStandFor: (id) => {
+          const p = get().project
+          const spk = p?.items.find((i) => i.id === id)
+          if (!p || !spk || spk.type !== 'speaker' || !isFloorItem(spk)) return
+          const preset = presetDims(PRESETS.stand[0])
+          const count = p.items.filter((i) => i.type === 'stand').length
+          const stand = newItem('stand', {
+            name: count ? `Speaker stand ${count + 1}` : 'Speaker stand',
+            width: Math.max(preset.width, Math.min(spk.width, 14)),
+            depth: Math.max(preset.depth, Math.min(spk.depth, 16)),
+            height: preset.height,
+            x: spk.x,
+            z: spk.z,
+            rotation: spk.rotation,
+            stand: {
+              ...DEFAULT_STAND,
+              // Top plate a little smaller than the speaker so it tucks underneath
+              topWidth: Math.max(4, Math.round(spk.width * 0.85 * 4) / 4),
+              topDepth: Math.max(4, Math.round(spk.depth * 0.85 * 4) / 4),
+            },
+          })
+          mutate((pr) => ({ items: [...pr.items, stand] }))
+          get().alignWithBase(id)
+          set({ selectedId: stand.id })
+        },
         duplicateItem: (id) => {
           let copyId: string | null = null
           mutate((p) => {
@@ -304,15 +350,15 @@ export const useStore = create<State>()(
           mutate((p) => {
             const item = p.items.find((i) => i.id === id)
             if (!item || !isFloorItem(item)) return
-            if (item.type === 'base') {
-              // Center the base under the largest thing resting on it, leaving that thing where it is.
+            if (isPlatform(item.type)) {
+              // Center the base or stand under the largest thing resting on it, leaving that thing where it is.
               const riders = p.items.filter((o) => findSupport(o, p.items)?.id === id)
               if (!riders.length) return
               const top = riders.reduce((a, b) => (footprintArea(b) > footprintArea(a) ? b : a))
               return { items: p.items.map((i) => (i.id === id ? { ...i, x: top.x, z: top.z } : i)) }
             }
             const support = findSupport(item, p.items)
-            if (!support || support.type !== 'base') return
+            if (!support || !isPlatform(support.type)) return
             const dx = support.x - item.x
             const dz = support.z - item.z
             const carried = restingOn(id, p.items)
@@ -327,7 +373,9 @@ export const useStore = create<State>()(
           mutate((p) => ({
             toeIn: degrees,
             items: p.items.map((i) => {
-              if (i.type !== 'speaker') return i
+              // Toe-in is for speakers standing in the room (and the stands under them);
+              // on-wall speakers stay square to the wall.
+              if ((i.type !== 'speaker' && i.type !== 'stand') || !isFloorItem(i)) return i
               const mid = p.wall.width / 2
               const rotation = i.x < mid - 1e-6 ? degrees : i.x > mid + 1e-6 ? -degrees : 0
               return { ...i, rotation }

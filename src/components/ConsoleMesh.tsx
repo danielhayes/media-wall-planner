@@ -2,7 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { Edges } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Item } from '../lib/types'
-import { consoleDesign, isFacadeFinish, isSlatFinish, woodEntry } from '../lib/types'
+import { consoleDesign, isFacadeFinish, isSlatFinish, itemSheen, woodEntry } from '../lib/types'
+import { sheenProps } from '../lib/materials'
 import { useStore } from '../lib/store'
 import { buildSlatGeometry } from '../lib/panel'
 import type { PanelDesign } from '../lib/types'
@@ -82,7 +83,9 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
     if (horizontal) t.rotation = Math.PI / 2
     return t
   }, [slatted, wood, grain, horizontal, tv])
-  useEffect(() => () => slatMap?.dispose(), [slatMap])
+  // Tiled textures are clones sharing a cached base image; they are deliberately not disposed.
+  // Disposing one clone while another is in use can leave the survivor pointing at a deleted
+  // GPU texture (it then renders white), and the base images are cached for the page's lifetime anyway.
 
   // ---- veneer maps for the body (sides, back, top) ----
   const veneer = useMemo(() => {
@@ -97,12 +100,6 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
     const door = tiled(base, doorW, doorH, WOOD_TILE.w, WOOD_TILE.h)
     return { side, back, top, door }
   }, [woody, wood, grain, carcassD, bodyH, carcassW, w, d, doorW, doorH, tv])
-  useEffect(
-    () => () => {
-      if (veneer) Object.values(veneer).forEach((t) => t.dispose())
-    },
-    [veneer],
-  )
 
   // ---- Elements facade panel ----
   const facadeW = Math.max(0.5, doorW - 2 * FACADE_BORDER)
@@ -117,23 +114,24 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
     t.needsUpdate = true
     return t
   }, [facade, design.finish, wood, grain, design.patternScale, facadeW, facadeH, tv])
-  useEffect(() => () => facadeMap?.dispose(), [facadeMap])
 
+  const sheen = itemSheen(item)
+  const S = (r: number) => sheenProps(sheen, r)
   const topColor = design.topColor ?? color
   const topIsVeneer = design.topColor === null && veneer !== null
   const sideMaterial = (i: number) =>
     veneer && !slatSides ? (
-      <meshStandardMaterial key={`veneer${i}`} attach={`material-${i}`} map={veneer.side} color="#ffffff" roughness={0.55} />
+      <meshPhysicalMaterial key={`veneer${i}-${sheen}`} attach={`material-${i}`} map={veneer.side} color="#ffffff" {...S(0.55)} />
     ) : (
-      <meshStandardMaterial key={`plain${i}`} attach={`material-${i}`} color={slatSides ? INTERIOR : color} roughness={0.7} />
+      <meshPhysicalMaterial key={`plain${i}-${sheen}`} attach={`material-${i}`} color={slatSides ? INTERIOR : color} {...S(0.7)} />
     )
   const bodyMaterial = (i: number, map: THREE.Texture | null) =>
     map ? (
-      <meshStandardMaterial key={`veneer${i}`} attach={`material-${i}`} map={map} color="#ffffff" roughness={0.55} />
+      <meshPhysicalMaterial key={`veneer${i}-${sheen}`} attach={`material-${i}`} map={map} color="#ffffff" {...S(0.55)} />
     ) : (
-      <meshStandardMaterial key={`plain${i}`} attach={`material-${i}`} color={color} roughness={0.7} />
+      <meshPhysicalMaterial key={`plain${i}-${sheen}`} attach={`material-${i}`} color={color} {...S(0.7)} />
     )
-  const slatMaterial = <meshStandardMaterial key={`slat-${wood}`} map={slatMap} color="#ffffff" roughness={0.6} />
+  const slatMaterial = <meshPhysicalMaterial key={`slat-${wood}-${sheen}`} map={slatMap} color="#ffffff" {...S(0.6)} />
   const doorFace = slatted ? INTERIOR : color
 
   return (
@@ -165,9 +163,9 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
       <mesh position={[0, h - topT / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[w, topT, d]} />
         {topIsVeneer ? (
-          <meshStandardMaterial key="top-veneer" map={veneer!.top} color="#ffffff" roughness={0.5} />
+          <meshPhysicalMaterial key={`top-veneer-${sheen}`} map={veneer!.top} color="#ffffff" {...S(0.5)} />
         ) : (
-          <meshStandardMaterial key="top-color" color={topColor} roughness={design.topColor ? 0.25 : 0.6} metalness={design.topColor ? 0.1 : 0} />
+          <meshPhysicalMaterial key={`top-color-${sheen}`} color={topColor} {...S(design.topColor ? 0.25 : 0.6)} />
         )}
       </mesh>
       {/* Doors */}
@@ -184,7 +182,7 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
                   <mesh position={[0, 0, d / 2 - DOOR_THICKNESS / 2]} castShadow receiveShadow>
                     <boxGeometry args={[doorW, doorH, DOOR_THICKNESS]} />
                     {[0, 1, 2, 3, 4, 5].map((f) => (
-                      <meshStandardMaterial key={`door${f}-${wood}`} attach={`material-${f}`} map={veneer.door} color="#ffffff" roughness={0.55} />
+                      <meshPhysicalMaterial key={`door${f}-${wood}-${sheen}`} attach={`material-${f}`} map={veneer.door} color="#ffffff" {...S(0.55)} />
                     ))}
                   </mesh>
                   {facadeMap && (
@@ -197,7 +195,7 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
               ) : (
                 <mesh position={[0, 0, d / 2 - DOOR_THICKNESS / 2 - (slatted ? RELIEF / 2 : 0)]} castShadow receiveShadow>
                   <boxGeometry args={[doorW, doorH, DOOR_THICKNESS - (slatted ? RELIEF : 0)]} />
-                  <meshStandardMaterial color={doorFace} roughness={slatted ? 0.9 : 0.65} />
+                  <meshPhysicalMaterial key={`m-${sheen}`} color={doorFace} {...S(slatted ? 0.9 : 0.65)} />
                 </mesh>
               )}
               {doorSlats && (

@@ -1,4 +1,15 @@
-export type ItemType = 'tv' | 'panel' | 'console' | 'base' | 'rack' | 'speaker' | 'subwoofer' | 'doorway'
+export type Sheen = 'satin' | 'gloss'
+
+export function itemSheen(item: { sheen?: Sheen }): Sheen {
+  return item.sheen ?? 'satin'
+}
+
+export type ItemType = 'tv' | 'panel' | 'console' | 'base' | 'rack' | 'speaker' | 'stand' | 'subwoofer' | 'doorway'
+
+/** Bases and stands are platforms: what is centered over them rests on top and moves with them. */
+export function isPlatform(type: ItemType) {
+  return type === 'base' || type === 'stand'
+}
 
 export type ConsoleFinish = 'plain' | 'slats-horizontal' | 'slats-vertical' | 'weave' | 'constellation' | 'tune'
 
@@ -6,6 +17,7 @@ export type ConsoleFinish = 'plain' | 'slats-horizontal' | 'slats-vertical' | 'w
 export type Wood =
   | 'american-walnut'
   | 'natural-walnut'
+  | 'natural-walnut-sp'
   | 'chocolate-walnut'
   | 'toasted-walnut'
   | 'washed-oak'
@@ -65,6 +77,7 @@ export interface WoodEntry {
 export const WOODS: WoodEntry[] = [
   { wood: 'american-walnut', label: 'American Walnut', color: '#8a6238', group: 'Walnut', grain: { contrast: 1, arches: true } },
   { wood: 'natural-walnut', label: 'Natural Walnut', color: '#8a684a', group: 'Walnut', grain: { contrast: 1.3, arches: true } },
+  { wood: 'natural-walnut-sp', label: 'Natural Walnut SP', color: '#8f7262', group: 'Walnut', grain: { contrast: 0.9, arches: false } },
   { wood: 'chocolate-walnut', label: 'Chocolate Stained Walnut', color: '#4a2c1e', group: 'Walnut', grain: { contrast: 0.9, arches: true } },
   { wood: 'toasted-walnut', label: 'Toasted Oak', color: '#5a3f2f', group: 'Oak', grain: { contrast: 0.8, arches: false } },
   { wood: 'washed-oak', label: 'Washed Oak', color: '#cbbda3', group: 'Oak', grain: { contrast: 0.55, arches: true } },
@@ -94,15 +107,34 @@ export function woodColor(wood: Wood) {
 export type SpeakerWood = Wood
 
 export interface SpeakerDesign {
+  /** Floor speakers stand on the floor or on furniture; wall speakers hang on the wall at any height */
+  mount: 'floor' | 'wall'
   finish: 'plain' | 'wood'
   wood: SpeakerWood
   grill: boolean
   grillColor: string
   /** Cabinet edge left visible around the grill (inches) */
   grillBorder: number
+  /** How far down the cabinet the grill reaches, as a percentage of the available height, from the top */
+  grillCoverage: number
   /** Height of a recessed black plinth under the cabinet (inches). 0 for none. */
   plinthHeight: number
 }
+
+/**
+ * A speaker stand: bottom plate, shaft, top plate. The item's width and depth are the
+ * bottom plate and its height is the overall height to the top of the top plate.
+ */
+export interface StandDesign {
+  baseThickness: number
+  topWidth: number
+  topDepth: number
+  topThickness: number
+  shaftWidth: number
+  shaftDepth: number
+}
+
+export const DEFAULT_STAND: StandDesign = { baseThickness: 0.75, topWidth: 6, topDepth: 8, topThickness: 0.5, shaftWidth: 3, shaftDepth: 4 }
 
 export interface BaseDesign {
   /** Thickness of a frame member as seen from the front (inches) */
@@ -149,6 +181,8 @@ export interface Item {
   name: string
   /** Hidden items stay in the project but are left out of the scene, snapping, and stacking */
   hidden?: boolean
+  /** Surface sheen: satin (default) or a high-gloss lacquer over whatever finish is chosen */
+  sheen?: Sheen
   /** Dimensions in inches */
   width: number
   height: number
@@ -168,6 +202,8 @@ export interface Item {
   panel?: PanelDesign
   /** Present on console bases only */
   base?: BaseDesign
+  /** Present on speaker stands only */
+  stand?: StandDesign
   /** Present on media consoles only */
   console?: ConsoleDesign
   /** Present on speakers only */
@@ -297,6 +333,7 @@ export const ITEM_TYPES: { type: ItemType; label: string; color: string; floor: 
   { type: 'panel', label: 'Wall panel', color: '#d7c4a3', floor: false },
   { type: 'console', label: 'Media console', color: '#8b5e3c', floor: true },
   { type: 'base', label: 'Console base', color: '#1b1b1b', floor: true },
+  { type: 'stand', label: 'Speaker stand', color: '#1b1b1b', floor: true },
   { type: 'rack', label: 'Equipment rack', color: '#3d4450', floor: true },
   { type: 'speaker', label: 'Speaker', color: '#5b6b7a', floor: true },
   { type: 'subwoofer', label: 'Subwoofer', color: '#2c2f36', floor: true },
@@ -307,7 +344,8 @@ export function typeInfo(type: ItemType) {
   return ITEM_TYPES.find((t) => t.type === type)!
 }
 
-export function isFloorItem(item: Pick<Item, 'type'>) {
+export function isFloorItem(item: Pick<Item, 'type' | 'speaker'>) {
+  if (item.type === 'speaker' && item.speaker?.mount === 'wall') return false
   return typeInfo(item.type).floor
 }
 
@@ -362,14 +400,20 @@ export function consoleDesign(item: Item): ConsoleDesign {
 }
 
 export const DEFAULT_SPEAKER: SpeakerDesign = {
+  mount: 'floor',
   finish: 'plain',
   wood: 'american-walnut',
   grill: true,
   grillColor: '#5c5d58',
   grillBorder: 0.75,
+  grillCoverage: 100,
   plinthHeight: 0,
 }
 
 export function speakerDesign(item: Item): SpeakerDesign {
   return { ...DEFAULT_SPEAKER, ...item.speaker }
+}
+
+export function standDesign(item: Item): StandDesign {
+  return { ...DEFAULT_STAND, ...item.stand }
 }

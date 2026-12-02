@@ -3,7 +3,7 @@ import { useProject, useStore } from '../lib/store'
 import { FilePanel } from './FilePanel'
 import { ITEM_TYPES, PLANK_PRESETS, floorDesign, typeInfo } from '../lib/types'
 import type { FloorDesign, ItemType } from '../lib/types'
-import { PRESETS } from '../lib/presets'
+import { PRESETS, isSizePreset } from '../lib/presets'
 import { Check, DimInput, Field } from './inputs'
 import { formatInches } from '../lib/units'
 import { measureLabel } from '../lib/measure'
@@ -152,9 +152,11 @@ export function Sidebar() {
             </div>
             <div className="row">
               <select value={addPreset} onChange={(e) => setAddPreset(parseInt(e.target.value, 10))}>
-                {PRESETS[addType].map((p, i) => (
-                  <option key={p.label} value={i}>{p.label} · {formatInches(p.width)} × {formatInches(p.height)} × {formatInches(p.depth)}</option>
-                ))}
+                {PRESETS[addType].map((p, i) =>
+                  isSizePreset(p) ? (
+                    <option key={p.label} value={i}>{p.label} · {formatInches(p.width)} × {formatInches(p.height)} × {formatInches(p.depth)}</option>
+                  ) : null,
+                )}
               </select>
             </div>
             <div className="row buttons">

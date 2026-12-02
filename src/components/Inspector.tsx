@@ -1,8 +1,8 @@
-import { useProject, useSelectedItem, useStore } from '../lib/store'
-import { DEFAULT_CONSOLE, baseDesign, doorwayDesign, consoleDesign, isFacadeFinish, isFloorItem, isSlatFinish, panelDesign, speakerDesign, typeInfo } from '../lib/types'
+import { speakerMountPatch, useProject, useSelectedItem, useStore } from '../lib/store'
+import { DEFAULT_CONSOLE, DEFAULT_SPEAKER, baseDesign, doorwayDesign, itemSheen, consoleDesign, isFacadeFinish, isFloorItem, isPlatform, isSlatFinish, panelDesign, speakerDesign, standDesign, typeInfo } from '../lib/types'
 import { WoodSelect } from './WoodSelect'
-import type { BaseDesign, ConsoleDesign, ConsoleFinish, DoorwayDesign, PanelDesign, PanelPattern, SlatDirection, SpeakerDesign } from '../lib/types'
-import { PRESETS } from '../lib/presets'
+import type { StandDesign, BaseDesign, ConsoleDesign, ConsoleFinish, DoorwayDesign, PanelDesign, PanelPattern, Sheen, SlatDirection, SpeakerDesign } from '../lib/types'
+import { PRESETS, isSizePreset, presetLook } from '../lib/presets'
 import { doorwayConflicts, edges, findSupport, measure } from '../lib/geometry'
 import { formatInches } from '../lib/units'
 import { Check, DimInput, Field } from './inputs'
@@ -10,7 +10,7 @@ import { Check, DimInput, Field } from './inputs'
 export function Inspector() {
   const project = useProject()
   const item = useSelectedItem()
-  const { updateItem, removeItem, duplicateItem, mirrorItem, centerItem, alignWithBase, toggleHidden } = useStore()
+  const { updateItem, removeItem, duplicateItem, mirrorItem, centerItem, alignWithBase, toggleHidden, addStandFor } = useStore()
 
   if (!project || !item) {
     return (
@@ -28,8 +28,8 @@ export function Inspector() {
   const floor = isFloorItem(item)
   const e = edges(item)
   const m = measure(item, project)
-  const hasRiders = item.type === 'base' && project.items.some((o) => findSupport(o, project.items)?.id === item.id)
-  const onBase = m.restingOn?.type === 'base'
+  const hasRiders = isPlatform(item.type) && project.items.some((o) => findSupport(o, project.items)?.id === item.id)
+  const onBase = !!m.restingOn && isPlatform(m.restingOn.type)
   const set = (patch: Parameters<typeof updateItem>[1]) => updateItem(item.id, patch)
   const isPanel = item.type === 'panel'
   const design = panelDesign(item)
@@ -41,6 +41,9 @@ export function Inspector() {
   const spk = speakerDesign(item)
   const setSpk = (patch: Partial<SpeakerDesign>) => set({ speaker: { ...spk, ...patch } })
   const isBase = item.type === 'base'
+  const isStand = item.type === 'stand'
+  const stand = standDesign(item)
+  const setStand = (patch: Partial<StandDesign>) => set({ stand: { ...stand, ...patch } })
   const isDoorway = item.type === 'doorway'
   const door = doorwayDesign(item)
   const setDoor = (patch: Partial<DoorwayDesign>) => set({ doorway: { ...door, ...patch } })
@@ -61,21 +64,45 @@ export function Inspector() {
             onChange={(ev) => {
               const p = PRESETS[item.type][parseInt(ev.target.value, 10)]
               if (!p) return
+              const look = presetLook(p)
               set({
-                width: p.width,
-                height: p.height,
-                depth: p.depth,
-                ...(p.console ? { console: { ...DEFAULT_CONSOLE, ...item.console, ...p.console } } : {}),
+                ...(isSizePreset(p) ? { width: p.width, height: p.height, depth: p.depth } : {}),
+                ...(look.console ? { console: { ...DEFAULT_CONSOLE, ...item.console, ...look.console } } : {}),
+                ...(look.speaker ? { speaker: { ...DEFAULT_SPEAKER, ...item.speaker, ...look.speaker } } : {}),
+                // A preset that changes where the speaker lives also moves it there.
+                ...(look.speaker?.mount && look.speaker.mount !== spk.mount
+                  ? (() => {
+                      const patch = speakerMountPatch(item, look.speaker.mount, project.wall)
+                      return { ...patch, speaker: { ...patch.speaker!, ...look.speaker, ...(look.speaker.mount === 'wall' ? { plinthHeight: 0 } : {}) } }
+                    })()
+                  : {}),
+                ...(look.color ? { color: look.color } : {}),
+                ...(look.sheen ? { sheen: look.sheen } : {}),
               })
             }}
           >
-            <option value="">Apply a size…</option>
-            {PRESETS[item.type].map((p, i) => (
-              <option key={p.label} value={i}>{p.label}</option>
-            ))}
+            <option value="">Apply a preset…</option>
+            {PRESETS[item.type].some(isSizePreset) && (
+              <optgroup label="Sizes">
+                {PRESETS[item.type].map((p, i) => (isSizePreset(p) ? <option key={p.label} value={i}>{p.label}</option> : null))}
+              </optgroup>
+            )}
+            {PRESETS[item.type].some((p) => !isSizePreset(p)) && (
+              <optgroup label="Finishes">
+                {PRESETS[item.type].map((p, i) => (!isSizePreset(p) ? <option key={p.label} value={i}>{p.label}</option> : null))}
+              </optgroup>
+            )}
           </select>
         </Field>
         <Field label={isPanel ? 'Background color' : isConsole ? 'Body color' : isSpeaker ? 'Cabinet color' : isDoorway ? 'Casing color' : 'Color'}><input type="color" value={item.color} onChange={(ev) => set({ color: ev.target.value })} /></Field>
+        {['speaker', 'stand', 'console', 'base', 'panel', 'subwoofer', 'rack'].includes(item.type) && (
+          <Field label="Sheen" hint="Gloss is a piano-style lacquer over the chosen finish">
+            <select value={itemSheen(item)} onChange={(ev) => set({ sheen: ev.target.value as Sheen })}>
+              <option value="satin">Satin</option>
+              <option value="gloss">High gloss</option>
+            </select>
+          </Field>
+        )}
       </section>
 
       {isConsole && (
@@ -157,6 +184,12 @@ export function Inspector() {
       {isSpeaker && (
         <section>
           <h2>Speaker design</h2>
+          <Field label="Placement" hint="On-wall speakers hang on the wall and move freely up, down, and sideways">
+            <select value={spk.mount} onChange={(ev) => set(speakerMountPatch(item, ev.target.value as SpeakerDesign['mount'], project.wall))}>
+              <option value="floor">Floor or furniture</option>
+              <option value="wall">On wall</option>
+            </select>
+          </Field>
           <Field label="Finish">
             <select value={spk.finish} onChange={(ev) => setSpk({ finish: ev.target.value as SpeakerDesign['finish'] })}>
               <option value="plain">Plain (cabinet color)</option>
@@ -171,9 +204,27 @@ export function Inspector() {
             <>
               <Field label="Grill color"><input type="color" value={spk.grillColor} onChange={(ev) => setSpk({ grillColor: ev.target.value })} /></Field>
               <Field label="Grill border" hint="Cabinet edge left showing around the grill"><DimInput value={spk.grillBorder} min={0} onChange={(v) => setSpk({ grillBorder: v })} /></Field>
+              <Field label="Grill coverage (%)" hint="How far down from the top the grill reaches; the rest shows the cabinet finish">
+                <input type="number" min={1} max={100} step={1} value={spk.grillCoverage ?? 100} onChange={(ev) => setSpk({ grillCoverage: Math.min(100, Math.max(1, parseFloat(ev.target.value) || 100)) })} />
+              </Field>
             </>
           )}
-          <Field label="Plinth height" hint="Recessed black base under the cabinet. 0 for none."><DimInput value={spk.plinthHeight} min={0} onChange={(v) => setSpk({ plinthHeight: v })} /></Field>
+          {spk.mount !== 'wall' && (
+            <Field label="Plinth height" hint="Recessed black base under the cabinet. 0 for none."><DimInput value={spk.plinthHeight} min={0} onChange={(v) => setSpk({ plinthHeight: v })} /></Field>
+          )}
+        </section>
+      )}
+
+      {isStand && (
+        <section>
+          <h2>Stand</h2>
+          <Field label="Base plate thickness"><DimInput value={stand.baseThickness} min={0.125} onChange={(v) => setStand({ baseThickness: v })} /></Field>
+          <Field label="Shaft width"><DimInput value={stand.shaftWidth} min={0.25} onChange={(v) => setStand({ shaftWidth: v })} /></Field>
+          <Field label="Shaft depth"><DimInput value={stand.shaftDepth} min={0.25} onChange={(v) => setStand({ shaftDepth: v })} /></Field>
+          <Field label="Top plate width"><DimInput value={stand.topWidth} min={0.5} onChange={(v) => setStand({ topWidth: v })} /></Field>
+          <Field label="Top plate depth"><DimInput value={stand.topDepth} min={0.5} onChange={(v) => setStand({ topDepth: v })} /></Field>
+          <Field label="Top plate thickness"><DimInput value={stand.topThickness} min={0.125} onChange={(v) => setStand({ topThickness: v })} /></Field>
+          <p className="muted">Drop a speaker over the stand and it sits on the top plate. Releasing either one centers them. Moving the stand carries the speaker; hold Alt/Option while dragging to move it alone.</p>
         </section>
       )}
 
@@ -244,9 +295,9 @@ export function Inspector() {
 
       <section>
         <h2>Size</h2>
-        <Field label="Width"><DimInput value={item.width} min={0.25} onChange={(v) => set({ width: v })} /></Field>
+        <Field label={isStand ? 'Base plate width' : 'Width'}><DimInput value={item.width} min={0.25} onChange={(v) => set({ width: v })} /></Field>
         <Field label="Height"><DimInput value={item.height} min={0.25} onChange={(v) => set({ height: v })} /></Field>
-        {!isDoorway && <Field label="Depth"><DimInput value={item.depth} min={0.25} onChange={(v) => set({ depth: v })} /></Field>}
+        {!isDoorway && <Field label={isStand ? 'Base plate depth' : 'Depth'}><DimInput value={item.depth} min={0.25} onChange={(v) => set({ depth: v })} /></Field>}
       </section>
 
       <section>
@@ -294,8 +345,9 @@ export function Inspector() {
         <h2>Actions</h2>
         <div className="row buttons">
           <button onClick={() => centerItem(item.id)} title="Center on the wall">Center</button>
-          {hasRiders && <button onClick={() => alignWithBase(item.id)} title="Center this base under what is resting on it">Center under</button>}
-          {onBase && <button onClick={() => alignWithBase(item.id)} title="Center this on the base it rests on">Center on base</button>}
+          {hasRiders && <button onClick={() => alignWithBase(item.id)} title="Center this under what is resting on it">Center under</button>}
+          {onBase && <button onClick={() => alignWithBase(item.id)} title="Center this on what it rests on">Center on {m.restingOn!.type === 'stand' ? 'stand' : 'base'}</button>}
+          {isSpeaker && floor && !m.restingOn && <button onClick={() => addStandFor(item.id)} title="Add a stand under this speaker, sized to it">Add stand</button>}
           <button onClick={() => mirrorItem(item.id)} title="Duplicate mirrored across the wall centerline">Mirror</button>
           <button onClick={() => duplicateItem(item.id)}>Duplicate</button>
         </div>

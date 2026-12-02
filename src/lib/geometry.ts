@@ -35,13 +35,15 @@ export function footprintArea(item: Item) {
  * except a console base, which supports anything centered over it. Bases always sit on the floor.
  */
 export function findSupport(item: Item, items: Item[]): Item | null {
-  if (item.type === 'base') return null
+  if (item.type === 'base' || item.type === 'stand') return null
   const myArea = footprintArea(item)
   let best: Item | null = null
   for (const other of items) {
     if (other.id === item.id || other.hidden || !isFloorItem(other)) continue
     const a = footprintArea(other)
-    if (other.type !== 'base' && (a < myArea || (a === myArea && other.id > item.id))) continue
+    // A base carries anything centered over it; a stand carries speakers and nothing else.
+    const platform = other.type === 'base' || (other.type === 'stand' && item.type === 'speaker')
+    if (!platform && (other.type === 'stand' || a < myArea || (a === myArea && other.id > item.id))) continue
     const e = edges(other)
     if (item.x >= e.left && item.x <= e.right && item.z >= e.back && item.z <= e.front) {
       if (!best || e.top > edges(best).top) best = other
@@ -80,7 +82,7 @@ export function behindFront(item: Item, items: Item[]) {
  */
 export function settle(items: Item[], wall: Wall, floorDepth = Infinity): Item[] {
   // Resolve bases, then larger footprints first, so supports are settled before what rests on them.
-  const rank = (i: Item) => (i.type === 'base' ? 1e9 : 0) + footprintArea(i)
+  const rank = (i: Item) => (i.type === 'base' || i.type === 'stand' ? 1e9 : 0) + footprintArea(i)
   const order = [...items].sort((a, b) => rank(b) - rank(a))
   const settled = new Map<string, Item>()
   for (const raw of order) {

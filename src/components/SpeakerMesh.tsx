@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Edges } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Item } from '../lib/types'
-import { speakerDesign, woodEntry } from '../lib/types'
+import { itemSheen, speakerDesign, woodEntry } from '../lib/types'
+import { sheenProps } from '../lib/materials'
 import { useStore } from '../lib/store'
 import { GRILL_TILE, WOOD_TILE, grillTexture, tiled, woodTexture } from '../lib/textures'
 
@@ -18,15 +19,21 @@ const GRILL_RECESS = 0.35
 export function SpeakerMesh({ item, selected }: { item: Item; selected: boolean }) {
   const { width: w, height: h, depth: d, color } = item
   const design = speakerDesign(item)
-  const plinth = Math.min(Math.max(0, design.plinthHeight), h * 0.5)
+  const plinth = design.mount === 'wall' ? 0 : Math.min(Math.max(0, design.plinthHeight), h * 0.5)
   const cabH = h - plinth
   const wood = design.finish === 'wood'
   const entry = woodEntry(design.wood)
   const cabColor = wood ? entry.color : color
   const tv = useStore((s) => s.textureVersion)
+  const sheen = itemSheen(item)
+  const S = (r: number) => sheenProps(sheen, r)
   const border = Math.min(Math.max(0, design.grillBorder), w / 2 - 0.1, cabH / 2 - 0.1)
   const grillW = w - 2 * border
-  const grillH = cabH - 2 * border
+  const coverage = Math.min(100, Math.max(0, design.grillCoverage ?? 100)) / 100
+  // The grill hangs from the top border; whatever it leaves uncovered below shows cabinet finish.
+  const grillH = (cabH - 2 * border) * coverage
+  const grillTop = cabH - border
+  const grillBottom = grillTop - grillH
 
   // Per-face wood maps so the grain stays the same scale on every face.
   // Box face order: +x, -x, +y, -y, +z, -z.
@@ -44,26 +51,27 @@ export function SpeakerMesh({ item, selected }: { item: Item; selected: boolean 
     const front = () => tiled(base, w, cabH, WOOD_TILE.w, WOOD_TILE.h)
     return [side(), side(), top(), top(), front(), front()]
   }, [wood, cabColor, entry.grain, w, cabH, d, tv])
-  useEffect(() => () => woodMaps?.forEach((t) => t.dispose()), [woodMaps])
+  // Tiled textures are clones sharing a cached base image; they are deliberately not disposed.
+  // Disposing one clone while another is in use can leave the survivor pointing at a deleted
+  // GPU texture (it then renders white), and the base images are cached for the page's lifetime anyway.
 
   const grillMap = useMemo(
     () => (design.grill ? tiled(grillTexture(design.grillColor), grillW, grillH, GRILL_TILE, GRILL_TILE) : null),
     [design.grill, design.grillColor, grillW, grillH],
   )
-  useEffect(() => () => grillMap?.dispose(), [grillMap])
 
   // Keyed on the finish so switching between plain and veneer creates a fresh material;
   // three.js does not recompile a material when a map is added after the fact.
   const cabinetMaterial = (i: number) =>
     woodMaps ? (
-      <meshStandardMaterial key={`wood${i}`} attach={`material-${i}`} map={woodMaps[i]} color="#ffffff" roughness={0.55} />
+      <meshPhysicalMaterial key={`wood${i}-${sheen}`} attach={`material-${i}`} map={woodMaps[i]} color="#ffffff" {...S(0.55)} />
     ) : (
-      <meshStandardMaterial key={`plain${i}`} attach={`material-${i}`} color={cabColor} roughness={0.6} />
+      <meshPhysicalMaterial key={`plain${i}-${sheen}`} attach={`material-${i}`} color={cabColor} {...S(0.6)} />
     )
   const frontMaterial = woodMaps ? (
-    <meshStandardMaterial key="wood" map={woodMaps[4]} color="#ffffff" roughness={0.55} />
+    <meshPhysicalMaterial key={`wood-${sheen}`} map={woodMaps[4]} color="#ffffff" {...S(0.55)} />
   ) : (
-    <meshStandardMaterial key="plain" color={cabColor} roughness={0.6} />
+    <meshPhysicalMaterial key={`plain-${sheen}`} color={cabColor} {...S(0.6)} />
   )
   const hasGrill = design.grill && grillMap !== null && grillW > 0.2 && grillH > 0.2
   const recess = hasGrill ? GRILL_RECESS : 0
@@ -82,24 +90,33 @@ export function SpeakerMesh({ item, selected }: { item: Item; selected: boolean 
         {[0, 1, 2, 3, 4, 5].map(cabinetMaterial)}
       </mesh>
       {/* Front frame around the recessed grill */}
-      {hasGrill && border > 0 && (
+      {hasGrill && (border > 0 || grillBottom > 0.01) && (
         <group position={[0, plinth, d / 2 - recess / 2]}>
-          <mesh position={[0, cabH - border / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[w, border, recess]} />
-            {frontMaterial}
-          </mesh>
-          <mesh position={[0, border / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[w, border, recess]} />
-            {frontMaterial}
-          </mesh>
-          <mesh position={[-w / 2 + border / 2, cabH / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[border, grillH, recess]} />
-            {frontMaterial}
-          </mesh>
-          <mesh position={[w / 2 - border / 2, cabH / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[border, grillH, recess]} />
-            {frontMaterial}
-          </mesh>
+          {border > 0 && (
+            <mesh position={[0, cabH - border / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w, border, recess]} />
+              {frontMaterial}
+            </mesh>
+          )}
+          {/* Everything below the grill: the bottom border plus any uncovered cabinet */}
+          {grillBottom > 0.01 && (
+            <mesh position={[0, grillBottom / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w, grillBottom, recess]} />
+              {frontMaterial}
+            </mesh>
+          )}
+          {border > 0 && (
+            <>
+              <mesh position={[-w / 2 + border / 2, grillBottom + grillH / 2, 0]} castShadow receiveShadow>
+                <boxGeometry args={[border, grillH, recess]} />
+                {frontMaterial}
+              </mesh>
+              <mesh position={[w / 2 - border / 2, grillBottom + grillH / 2, 0]} castShadow receiveShadow>
+                <boxGeometry args={[border, grillH, recess]} />
+                {frontMaterial}
+              </mesh>
+            </>
+          )}
         </group>
       )}
       {/* Plinth, recessed on all sides */}
@@ -110,14 +127,16 @@ export function SpeakerMesh({ item, selected }: { item: Item; selected: boolean 
         </mesh>
       )}
       {/* Grill cloth, slightly recessed inside the cabinet's front edge */}
+      {/* The grill and the bare-driver fallback are keyed so React never reuses one mesh for the
+          other: a reused mesh keeps the old geometry or a material compiled without the texture. */}
       {hasGrill ? (
-        <mesh position={[0, plinth + border + grillH / 2, d / 2 - recess - GRILL_DEPTH / 2 + 0.1]} receiveShadow>
+        <mesh key="grill" position={[0, plinth + grillBottom + grillH / 2, d / 2 - recess - GRILL_DEPTH / 2 + 0.1]} receiveShadow>
           <boxGeometry args={[grillW, grillH, GRILL_DEPTH]} />
-          <meshStandardMaterial map={grillMap} color="#ffffff" roughness={0.95} />
+          <meshStandardMaterial key={grillMap!.uuid} map={grillMap} color="#ffffff" roughness={0.95} />
         </mesh>
       ) : (
         /* Without a grill, a driver marks the front so toe-in stays readable from above */
-        <mesh position={[0, plinth + cabH * 0.65, d / 2 + 0.05]}>
+        <mesh key="driver" position={[0, plinth + cabH * 0.65, d / 2 + 0.05]}>
           <circleGeometry args={[Math.min(w, cabH) * 0.3, 24]} />
           <meshStandardMaterial color={new THREE.Color('#111')} roughness={0.9} />
         </mesh>

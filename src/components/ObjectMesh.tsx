@@ -4,12 +4,14 @@ import { Edges, Html } from '@react-three/drei'
 import * as THREE from 'three'
 import { useProject, useStore } from '../lib/store'
 import type { Item } from '../lib/types'
-import { isFloorItem } from '../lib/types'
+import { isFloorItem, itemSheen } from '../lib/types'
+import { sheenProps } from '../lib/materials'
 import { measure, restingOn, snapPosition } from '../lib/geometry'
 import type { Measurements } from '../lib/geometry'
 import { formatInches } from '../lib/units'
 import { PanelMesh } from './PanelMesh'
 import { BaseMesh } from './BaseMesh'
+import { StandMesh } from './StandMesh'
 import { ConsoleMesh } from './ConsoleMesh'
 import { SpeakerMesh } from './SpeakerMesh'
 import { DoorwayMesh } from './DoorwayMesh'
@@ -50,6 +52,8 @@ export function ObjectMesh({ item }: { item: Item }) {
   const selected = selectedId === item.id
   const drag = useRef<DragState | null>(null)
   const floor = isFloorItem(item)
+  const sheen = itemSheen(item)
+  const S = (r: number) => sheenProps(sheen, r)
 
   const colors = useMemo(() => {
     const front = item.type === 'tv' ? '#05070a' : shade(item.color, -0.08)
@@ -140,6 +144,8 @@ export function ObjectMesh({ item }: { item: Item }) {
     >
       {item.type === 'panel' ? (
         <PanelMesh item={item} selected={selected} />
+      ) : item.type === 'stand' ? (
+        <StandMesh item={item} selected={selected} />
       ) : item.type === 'base' ? (
         <BaseMesh item={item} selected={selected} />
       ) : item.type === 'console' ? (
@@ -151,17 +157,17 @@ export function ObjectMesh({ item }: { item: Item }) {
       ) : (
         <mesh position={[0, item.height / 2, 0]} castShadow receiveShadow>
           <boxGeometry args={[item.width, item.height, item.depth]} />
-          <meshStandardMaterial attach="material-0" color={colors.body} roughness={0.6} />
-          <meshStandardMaterial attach="material-1" color={colors.body} roughness={0.6} />
-          <meshStandardMaterial attach="material-2" color={colors.top} roughness={0.6} />
-          <meshStandardMaterial attach="material-3" color={colors.body} roughness={0.6} />
+          <meshPhysicalMaterial key={`0-${sheen}`} attach="material-0" color={colors.body} {...S(0.6)} />
+          <meshPhysicalMaterial key={`1-${sheen}`} attach="material-1" color={colors.body} {...S(0.6)} />
+          <meshPhysicalMaterial key={`2-${sheen}`} attach="material-2" color={colors.top} {...S(0.6)} />
+          <meshPhysicalMaterial key={`3-${sheen}`} attach="material-3" color={colors.body} {...S(0.6)} />
           <meshStandardMaterial
             attach="material-4"
             color={colors.front}
             roughness={item.type === 'tv' ? 0.15 : 0.6}
             metalness={item.type === 'tv' ? 0.3 : 0}
           />
-          <meshStandardMaterial attach="material-5" color={colors.body} roughness={0.6} />
+          <meshPhysicalMaterial key={`5-${sheen}`} attach="material-5" color={colors.body} {...S(0.6)} />
           {selected && <Edges color="#ffffff" lineWidth={1.5} />}
         </mesh>
       )}
