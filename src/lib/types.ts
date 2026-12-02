@@ -11,7 +11,17 @@ export function isPlatform(type: ItemType) {
   return type === 'base' || type === 'stand'
 }
 
-export type ConsoleFinish = 'plain' | 'slats-horizontal' | 'slats-vertical' | 'weave' | 'constellation' | 'tune'
+export type ConsoleFinish =
+  | 'plain'
+  | 'slats-horizontal'
+  | 'slats-vertical'
+  /** Outer doors horizontal, inner doors vertical */
+  | 'slats-mixed-hv'
+  /** Outer doors vertical, inner doors horizontal */
+  | 'slats-mixed-vh'
+  | 'weave'
+  | 'constellation'
+  | 'tune'
 
 /** Every wood grain the app knows about. One registry, selectable wherever a wood is offered. */
 export type Wood =
@@ -20,6 +30,7 @@ export type Wood =
   | 'natural-walnut-sp'
   | 'chocolate-walnut'
   | 'toasted-walnut'
+  | 'ebony-oak'
   | 'washed-oak'
   | 'black-ash'
   | 'charcoal-ash'
@@ -28,7 +39,7 @@ export type Wood =
 export const FACADE_FINISHES: ConsoleFinish[] = ['weave', 'constellation', 'tune']
 
 export function isSlatFinish(f: ConsoleFinish) {
-  return f === 'slats-horizontal' || f === 'slats-vertical'
+  return f === 'slats-horizontal' || f === 'slats-vertical' || f === 'slats-mixed-hv' || f === 'slats-mixed-vh'
 }
 export function isFacadeFinish(f: ConsoleFinish) {
   return FACADE_FINISHES.includes(f)
@@ -51,6 +62,12 @@ export interface ConsoleDesign {
   plinth: number
   /** Multiplier on the facade pattern size (Weave, Constellation, Tune) */
   patternScale: number
+  /** Thickness of the top slab (inches) */
+  topThickness: number
+  /** Width of a face frame (side stiles and bottom rail) around the doors. 0 for full-overlay doors. */
+  frameWidth: number
+  /** Draw a handle strip on each door */
+  handles: boolean
 }
 
 /** How the procedural grain is drawn for a wood */
@@ -80,6 +97,7 @@ export const WOODS: WoodEntry[] = [
   { wood: 'natural-walnut-sp', label: 'Natural Walnut SP', color: '#8f7262', group: 'Walnut', grain: { contrast: 0.9, arches: false } },
   { wood: 'chocolate-walnut', label: 'Chocolate Stained Walnut', color: '#4a2c1e', group: 'Walnut', grain: { contrast: 0.9, arches: true } },
   { wood: 'toasted-walnut', label: 'Toasted Oak', color: '#5a3f2f', group: 'Oak', grain: { contrast: 0.8, arches: false } },
+  { wood: 'ebony-oak', label: 'Ebony Oak', color: '#1b1a18', group: 'Oak', grain: { contrast: 0.8, arches: true } },
   { wood: 'washed-oak', label: 'Washed Oak', color: '#cbbda3', group: 'Oak', grain: { contrast: 0.55, arches: true } },
   { wood: 'black-ash', label: 'Black Ash', color: '#1c1c1c', group: 'Ash', grain: { contrast: 0.5, arches: false } },
   { wood: 'charcoal-ash', label: 'Charcoal Stained Ash', color: '#3b3735', group: 'Ash', grain: { contrast: 0.7, arches: false } },
@@ -391,6 +409,9 @@ export const DEFAULT_CONSOLE: ConsoleDesign = {
   topColor: null,
   plinth: 0,
   patternScale: 1,
+  topThickness: 0.75,
+  frameWidth: 0,
+  handles: true,
 }
 
 export function consoleDesign(item: Item): ConsoleDesign {

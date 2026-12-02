@@ -112,6 +112,8 @@ export function Inspector() {
             <input type="number" min={0} max={12} step={1} value={cons.doors} onChange={(ev) => setCons({ doors: Math.max(0, Math.min(12, parseInt(ev.target.value, 10) || 0)) })} />
           </Field>
           <Field label="Door reveal" hint="Gap between and around the doors"><DimInput value={cons.doorGap} min={0} onChange={(v) => setCons({ doorGap: v })} /></Field>
+          <Field label="Face frame" hint="Width of side stiles and a bottom rail around the doors. 0 for doors that cover the whole front."><DimInput value={cons.frameWidth ?? 0} min={0} onChange={(v) => setCons({ frameWidth: v })} /></Field>
+          <Check label="Door handles" checked={cons.handles !== false} onChange={(v) => setCons({ handles: v })} />
           <Field label="Finish">
             <select
               value={cons.finish}
@@ -126,6 +128,8 @@ export function Inspector() {
               <optgroup label="Slats">
                 <option value="slats-horizontal">Horizontal wood slats</option>
                 <option value="slats-vertical">Vertical wood slats</option>
+                <option value="slats-mixed-hv">Outer horizontal, inner vertical</option>
+                <option value="slats-mixed-vh">Outer vertical, inner horizontal</option>
               </optgroup>
               <optgroup label="Elements facades">
                 <option value="weave">Weave</option>
@@ -155,6 +159,7 @@ export function Inspector() {
             </Field>
           )}
           <Field label="Plinth height" hint="Recessed black base under the cabinet, counted in the total height. Set 0 and add a console base for a sideboard."><DimInput value={cons.plinth} min={0} onChange={(v) => setCons({ plinth: v })} /></Field>
+          <Field label="Top thickness"><DimInput value={cons.topThickness ?? 0.75} min={0.25} onChange={(v) => setCons({ topThickness: v })} /></Field>
           <Field label="Top color">
             <span className="top-color">
               <input type="color" value={cons.topColor ?? item.color} disabled={cons.topColor === null} onChange={(ev) => setCons({ topColor: ev.target.value })} />

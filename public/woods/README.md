@@ -9,6 +9,7 @@ the wood id, as `.jpg`, `.jpeg`, or `.png`:
 - chocolate-walnut
 - charcoal-ash
 - toasted-walnut
+- ebony-oak
 - washed-oak
 - american-auburn
 - american-walnut

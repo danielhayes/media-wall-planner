@@ -19,6 +19,23 @@ const RELIEF = 0.25
 /** Wood frame left around an Elements facade panel */
 const FACADE_BORDER = 0.6
 
+function slatSpec(pattern: 'horizontal' | 'vertical', slatWidth: number, slatGap: number, wood: PanelDesign['wood'], color: string): PanelDesign {
+  return {
+    pattern,
+    slatDirection: 'up-right',
+    finish: 'color',
+    wood,
+    edgeFinish: 'color',
+    edgeWood: wood,
+    edgeWidth: 0,
+    edgeColor: color,
+    slatWidth,
+    slatGap,
+    slatRelief: RELIEF,
+    slatColor: color,
+  }
+}
+
 /**
  * A media console: carcass, separate top slab, evenly divided front doors, an optional
  * black plinth, and a door finish: plain, wood slats, or an Elements facade (Weave,
@@ -37,52 +54,52 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
   const grain = entry.grain
   const tv = useStore((s) => s.textureVersion)
   const plinth = Math.min(Math.max(0, design.plinth), h * 0.5)
-  const topT = Math.min(TOP_THICKNESS, h * 0.15)
+  const topT = Math.min(Math.max(0.25, design.topThickness ?? TOP_THICKNESS), h * 0.4)
   const bodyH = h - topT - plinth
   const gap = Math.max(0, design.doorGap)
   const doors = Math.max(0, Math.round(design.doors))
-  const doorH = Math.max(0.5, bodyH - 2 * gap)
-  const doorW = doors > 0 ? (w - (doors + 1) * gap) / doors : 0
+  // Optional face frame: side stiles and a bottom rail that the doors sit inside
+  const frame = doors > 0 ? Math.min(Math.max(0, design.frameWidth ?? 0), w / 4, bodyH / 3) : 0
+  const doorH = Math.max(0.5, bodyH - frame - 2 * gap)
+  const doorW = doors > 0 ? (w - 2 * frame - (doors + 1) * gap) / doors : 0
+  const doorY = plinth + frame + gap + doorH / 2
   const sideInset = slatSides ? RELIEF : 0
   const carcassW = w - 2 * sideInset
   const carcassD = d - (doors > 0 ? DOOR_THICKNESS : 0)
-  const horizontal = design.finish !== 'slats-vertical'
+  // Slat direction can differ between the outer doors and the inner ones
+  const outerH = design.finish === 'slats-horizontal' || design.finish === 'slats-mixed-hv'
+  const innerH = design.finish === 'slats-horizontal' || design.finish === 'slats-mixed-vh'
+  const needH = slatted && (outerH || innerH)
+  const needV = slatted && (!outerH || !innerH)
+  const { slatWidth, slatGap, wood: woodId } = design
 
-  // ---- slats (Corridor-style) ----
-  const slatDesign = useMemo<PanelDesign>(
-    () => ({
-      pattern: horizontal ? 'horizontal' : 'vertical',
-      slatDirection: 'up-right',
-      finish: 'color',
-      wood: design.wood,
-      edgeFinish: 'color',
-      edgeWood: design.wood,
-      edgeWidth: 0,
-      edgeColor: wood,
-      slatWidth: design.slatWidth,
-      slatGap: design.slatGap,
-      slatRelief: RELIEF,
-      slatColor: wood,
-    }),
-    [horizontal, design.slatWidth, design.slatGap, wood, design.wood],
+  // ---- slats ----
+  const doorSlatsH = useMemo(
+    () => (needH && doorW > 0.5 ? buildSlatGeometry(doorW, doorH, slatSpec('horizontal', slatWidth, slatGap, woodId, wood), RELIEF) : null),
+    [needH, doorW, doorH, slatWidth, slatGap, woodId, wood],
   )
-  const doorSlats = useMemo(
-    () => (slatted && doorW > 0.5 ? buildSlatGeometry(doorW, doorH, slatDesign, RELIEF) : null),
-    [slatted, doorW, doorH, slatDesign],
+  const doorSlatsV = useMemo(
+    () => (needV && doorW > 0.5 ? buildSlatGeometry(doorW, doorH, slatSpec('vertical', slatWidth, slatGap, woodId, wood), RELIEF) : null),
+    [needV, doorW, doorH, slatWidth, slatGap, woodId, wood],
   )
+  // Slatted sides follow the outer doors
   const sideSlats = useMemo(
-    () => (slatSides ? buildSlatGeometry(carcassD, doorH, slatDesign, RELIEF) : null),
-    [slatSides, carcassD, doorH, slatDesign],
+    () => (slatSides ? buildSlatGeometry(carcassD, doorH, slatSpec(outerH ? 'horizontal' : 'vertical', slatWidth, slatGap, woodId, wood), RELIEF) : null),
+    [slatSides, carcassD, doorH, outerH, slatWidth, slatGap, woodId, wood],
   )
-  useEffect(() => () => doorSlats?.dispose(), [doorSlats])
+  useEffect(() => () => doorSlatsH?.dispose(), [doorSlatsH])
+  useEffect(() => () => doorSlatsV?.dispose(), [doorSlatsV])
   useEffect(() => () => sideSlats?.dispose(), [sideSlats])
-  const slatMap = useMemo(() => {
+  // Grain runs along the slats, so horizontal and vertical slats each get their own map.
+  const slatMaps = useMemo(() => {
     void tv // wood textures are rebuilt when a swatch loads
     if (!slatted) return null
-    const t = tiled(woodTexture(wood, grain), 1, 1, WOOD_TILE.w, WOOD_TILE.h)
-    if (horizontal) t.rotation = Math.PI / 2
-    return t
-  }, [slatted, wood, grain, horizontal, tv])
+    const base = woodTexture(wood, grain)
+    const v = tiled(base, 1, 1, WOOD_TILE.w, WOOD_TILE.h)
+    const hz = tiled(base, 1, 1, WOOD_TILE.w, WOOD_TILE.h)
+    hz.rotation = Math.PI / 2
+    return { h: hz, v }
+  }, [slatted, wood, grain, tv])
   // Tiled textures are clones sharing a cached base image; they are deliberately not disposed.
   // Disposing one clone while another is in use can leave the survivor pointing at a deleted
   // GPU texture (it then renders white), and the base images are cached for the page's lifetime anyway.
@@ -98,8 +115,12 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
     top.rotation = Math.PI / 2 // grain runs along the length of the top
     top.center.set(0.5, 0.5)
     const door = tiled(base, doorW, doorH, WOOD_TILE.w, WOOD_TILE.h)
-    return { side, back, top, door }
-  }, [woody, wood, grain, carcassD, bodyH, carcassW, w, d, doorW, doorH, tv])
+    const stile = tiled(base, Math.max(frame, 0.1), bodyH, WOOD_TILE.w, WOOD_TILE.h)
+    const rail = tiled(base, w, Math.max(frame, 0.1), WOOD_TILE.w, WOOD_TILE.h)
+    rail.rotation = Math.PI / 2
+    rail.center.set(0.5, 0.5)
+    return { side, back, top, door, stile, rail }
+  }, [woody, wood, grain, carcassD, bodyH, carcassW, w, d, doorW, doorH, frame, tv])
 
   // ---- Elements facade panel ----
   const facadeW = Math.max(0.5, doorW - 2 * FACADE_BORDER)
@@ -131,7 +152,15 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
     ) : (
       <meshPhysicalMaterial key={`plain${i}-${sheen}`} attach={`material-${i}`} color={color} {...S(0.7)} />
     )
-  const slatMaterial = <meshPhysicalMaterial key={`slat-${wood}-${sheen}`} map={slatMap} color="#ffffff" {...S(0.6)} />
+  const slatMaterial = (horizontal: boolean) => (
+    <meshPhysicalMaterial key={`slat-${horizontal ? 'h' : 'v'}-${wood}-${sheen}`} map={horizontal ? slatMaps?.h : slatMaps?.v} color="#ffffff" {...S(0.6)} />
+  )
+  const frameMaterial = (map: 'stile' | 'rail') =>
+    veneer ? (
+      <meshPhysicalMaterial key={`frame-${map}-${wood}-${sheen}`} map={veneer[map]} color="#ffffff" {...S(0.55)} />
+    ) : (
+      <meshPhysicalMaterial key={`frame-plain-${sheen}`} color={color} {...S(0.7)} />
+    )
   const doorFace = slatted ? INTERIOR : color
 
   return (
@@ -168,12 +197,31 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
           <meshPhysicalMaterial key={`top-color-${sheen}`} color={topColor} {...S(design.topColor ? 0.25 : 0.6)} />
         )}
       </mesh>
+      {/* Face frame: side stiles and a bottom rail, flush with the door fronts */}
+      {frame > 0 && (
+        <group position={[0, plinth, d / 2 - DOOR_THICKNESS / 2]}>
+          <mesh position={[-w / 2 + frame / 2, bodyH / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[frame, bodyH, DOOR_THICKNESS]} />
+            {frameMaterial('stile')}
+          </mesh>
+          <mesh position={[w / 2 - frame / 2, bodyH / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[frame, bodyH, DOOR_THICKNESS]} />
+            {frameMaterial('stile')}
+          </mesh>
+          <mesh position={[0, frame / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[w - 2 * frame, frame, DOOR_THICKNESS]} />
+            {frameMaterial('rail')}
+          </mesh>
+        </group>
+      )}
       {/* Doors */}
       {doors > 0 &&
         doorW > 0.5 &&
         Array.from({ length: doors }, (_, i) => {
-          const x = -w / 2 + gap + doorW / 2 + i * (doorW + gap)
-          const y = plinth + gap + doorH / 2
+          const x = -w / 2 + frame + gap + doorW / 2 + i * (doorW + gap)
+          const y = doorY
+          const horizontal = i === 0 || i === doors - 1 ? outerH : innerH
+          const doorSlats = horizontal ? doorSlatsH : doorSlatsV
           return (
             <group key={i} position={[x, y, 0]}>
               {facade && veneer ? (
@@ -198,16 +246,18 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
                   <meshPhysicalMaterial key={`m-${sheen}`} color={doorFace} {...S(slatted ? 0.9 : 0.65)} />
                 </mesh>
               )}
-              {doorSlats && (
-                <mesh geometry={doorSlats} position={[0, 0, d / 2 - RELIEF]} castShadow receiveShadow>
-                  {slatMaterial}
+              {slatted && doorSlats && (
+                <mesh key={horizontal ? 'slats-h' : 'slats-v'} geometry={doorSlats} position={[0, 0, d / 2 - RELIEF]} castShadow receiveShadow>
+                  {slatMaterial(horizontal)}
                 </mesh>
               )}
               {/* Handle strip near the top of each door */}
-              <mesh position={[0, doorH / 2 - 0.9, d / 2 + 0.06]}>
-                <boxGeometry args={[Math.min(doorW * 0.35, 8), 0.35, 0.12]} />
-                <meshStandardMaterial color={HANDLE} roughness={0.4} metalness={0.4} />
-              </mesh>
+              {design.handles !== false && (
+                <mesh position={[0, doorH / 2 - 0.9, d / 2 + 0.06]}>
+                  <boxGeometry args={[Math.min(doorW * 0.35, 8), 0.35, 0.12]} />
+                  <meshStandardMaterial color={HANDLE} roughness={0.4} metalness={0.4} />
+                </mesh>
+              )}
             </group>
           )
         })}
@@ -216,21 +266,21 @@ export function ConsoleMesh({ item, selected }: { item: Item; selected: boolean 
         <>
           <mesh
             geometry={sideSlats}
-            position={[w / 2 - RELIEF, plinth + gap + doorH / 2, -(d - carcassD) / 2]}
+            position={[w / 2 - RELIEF, doorY, -(d - carcassD) / 2]}
             rotation={[0, Math.PI / 2, 0]}
             castShadow
             receiveShadow
           >
-            {slatMaterial}
+            {slatMaterial(outerH)}
           </mesh>
           <mesh
             geometry={sideSlats}
-            position={[-w / 2 + RELIEF, plinth + gap + doorH / 2, -(d - carcassD) / 2]}
+            position={[-w / 2 + RELIEF, doorY, -(d - carcassD) / 2]}
             rotation={[0, -Math.PI / 2, 0]}
             castShadow
             receiveShadow
           >
-            {slatMaterial}
+            {slatMaterial(outerH)}
           </mesh>
         </>
       )}

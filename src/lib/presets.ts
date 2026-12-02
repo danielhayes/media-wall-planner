@@ -45,6 +45,13 @@ export const PRESETS: Record<ItemType, Preset[]> = {
     { label: 'BDI Elements 4-door · Weave', width: 82.5, height: 24, depth: 20, console: { doors: 4, finish: 'weave', wood: 'natural-walnut', plinth: 2.5, topColor: null } },
     { label: 'BDI Elements 4-door · Constellation', width: 82.5, height: 24, depth: 20, console: { doors: 4, finish: 'constellation', wood: 'toasted-walnut', plinth: 2.5, topColor: null } },
     { label: 'BDI Elements 4-door · Tune', width: 82.5, height: 24, depth: 20, console: { doors: 4, finish: 'tune', wood: 'washed-oak', plinth: 2.5, topColor: null } },
+    {
+      label: 'Furnitech Oliver · Ebony',
+      width: 81.5,
+      height: 21.7,
+      depth: 21.7,
+      console: { doors: 4, finish: 'slats-mixed-hv', wood: 'ebony-oak', sides: 'veneer', slatWidth: 0.7, slatGap: 0.5, doorGap: 0.25, plinth: 2, topColor: null, topThickness: 2.5, frameWidth: 1.75, handles: false },
+    },
     { label: 'BDI Corridor 4-door · slats', width: 79.5, height: 21, depth: 20, console: { doors: 4, finish: 'slats-horizontal', wood: 'natural-walnut', plinth: 0, topColor: '#111111' } },
   ],
   stand: [

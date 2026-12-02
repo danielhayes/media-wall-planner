@@ -43,7 +43,7 @@ produces a static site in `dist/`.
   banding independently is painted or veneered in its own wood, so a solid panel can
   carry a wood frame.
 - **Woods** are one central registry (American Walnut, Natural Walnut, Natural Walnut SP,
-  Chocolate Stained Walnut, Toasted Oak, Washed Oak, Black Ash, Charcoal Stained Ash,
+  Chocolate Stained Walnut, Toasted Oak, Ebony Oak, Washed Oak, Black Ash, Charcoal Stained Ash,
   American Auburn).
   Any wood is selectable wherever a wood is offered: consoles, speakers, and panels.
   Adding one entry to the registry makes it available everywhere. Mirroring a diagonal panel flips its direction, so two
@@ -51,8 +51,9 @@ produces a static site in `dist/`.
   front of it by its mount gap.
 - **Units** are inches. Inputs accept `65`, `65.5`, `65 1/2`, or `5' 4 1/2"`.
 - **Media console**: rendered as a cabinet with a separate top slab and evenly divided
-  front doors (4 by default, with an adjustable reveal). Door finishes: plain, horizontal
-  or vertical wood slats, or one of three Elements-style facades (Weave, Constellation,
+  front doors (4 by default, with an adjustable reveal), an optional face frame around
+  them, optional door handles, and an adjustable top thickness. Door finishes: plain,
+  wood slats (horizontal, vertical, or mixed between the outer and inner doors), or one of three Elements-style facades (Weave, Constellation,
   Tune) set into a wood frame over dark mesh. Woods: Natural Walnut, Chocolate Stained
   Walnut, Charcoal Stained Ash, Toasted Oak, and Washed Oak, usable with any finish.
   Woods render from a veneer photo in `public/woods/` when one is present, otherwise
